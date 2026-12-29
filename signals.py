@@ -1,0 +1,112 @@
+import ipaddress
+import re
+import socket
+from urllib.parse import urlsplit
+
+import requests
+from playwright.sync_api import sync_playwright
+
+
+def domain(raw):
+    name = raw.strip().lower().removeprefix("https://").rstrip("/").removeprefix("www.")
+    if len(name) > 253 or not re.fullmatch(
+        r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name
+    ):
+        raise ValueError("Enter a public domain")
+    return name
+
+
+def public_ip(host):
+    ip = ipaddress.ip_address(socket.gethostbyname(host))
+    if not ip.is_global or ip.is_multicast:
+        raise ValueError("Private destination")
+    return str(ip)
+
+
+def homepage(host):
+    # Pin both allowed names before Chromium starts. Deny every other host.
+    rules = [f"MAP {host} {public_ip(host)}"]
+    try:
+        rules.append(f"MAP www.{host} {public_ip('www.' + host)}")
+    except socket.gaierror:
+        pass
+    with sync_playwright() as p:
+        b = p.chromium.launch(
+            executable_path="/usr/bin/chromium",
+            args=[
+                "--no-proxy-server",
+                "--disable-quic",
+                "--host-resolver-rules=" + ", ".join(rules + ["MAP * ~NOTFOUND"]),
+            ],
+        )
+        try:
+            page = b.new_page(
+                java_script_enabled=False,
+                service_workers="block",
+                accept_downloads=False,
+            )
+
+            def guard(route):
+                u = urlsplit(route.request.url)
+                if (
+                    route.request.resource_type == "document"
+                    and u.scheme == "https"
+                    and u.netloc in (host, "www." + host)
+                ):
+                    route.continue_()
+                else:
+                    route.abort()
+
+            page.route("**/*", guard)
+            r = page.goto(
+                "https://" + host, wait_until="domcontentloaded", timeout=14000
+            )
+            if not r or not r.ok:
+                raise ValueError("Blocked")
+            body = " ".join(page.locator("body").inner_text(timeout=3000).split())[
+                :1600
+            ]
+            if len(body) < 50 or re.search(
+                "verify you are human|captcha|just a moment", body, re.IGNORECASE
+            ):
+                raise ValueError("Unavailable")
+            return {"url": page.url, "text": body}
+        finally:
+            b.close()
+
+
+def related(url, host):
+    name = urlsplit(url or "").hostname or ""
+    return name == host or name.endswith("." + host)
+
+
+def search(host, source):
+    if source == "hn":
+        url = f"https://hn.algolia.com/api/v1/search?query={host}&restrictSearchableAttributes=url&tags=story"
+        items = requests.get(url, timeout=8).json()["hits"]
+        matches = [
+            f"{i['title']} ({i['points']} points, item {i['objectID']})"
+            for i in items
+            if related(i.get("url"), host)
+        ]
+    else:
+        url = f"https://registry.npmjs.org/-/v1/search?text={host}&size=20"
+        items = requests.get(url, timeout=8).json()["objects"]
+        matches = [
+            i["package"]["name"]
+            for i in items
+            if related(i["package"]["links"].get("homepage"), host)
+        ]
+    if not matches:
+        raise LookupError()
+    return {"url": url, "text": " | ".join(matches[:3])[:500]}
+
+
+def collect(host):
+    data = {}
+    for key in ("site", "hn", "npm"):
+        try:
+            data[key] = homepage(host) if key == "site" else search(host, key)
+        except Exception as e:
+            print(host, key, type(e).__name__, flush=True)
+    return data
