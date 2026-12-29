@@ -1,54 +1,129 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Scout · Company intelligence</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#173731;font:16px/1.55 system-ui}main,header{max-width:1050px;margin:auto;padding:24px}
-nav{background:#10342f;color:white}header,.row,form{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}em{color:#bbef80;font-style:normal}
-h1{font:normal clamp(36px,5vw,58px) Georgia;margin:24px 0 6px;letter-spacing:-2px}p{margin:6px 0 18px}small,label,summary{font-weight:650;color:#49625b}
-input,button{border-radius:8px;border:1px solid #bbc7be;font:inherit;padding:11px 16px;max-width:100%}button{cursor:pointer;background:white;color:inherit;font-weight:600}button:last-child{background:#c0ef87;border-color:#afd87e}
-article{background:white;border:1px solid #dce3da;border-radius:14px;padding:26px;margin:16px 0}h2{margin:0 auto 0 0;font-size:22px}span{background:#eef3e8;padding:4px 12px;border-radius:20px;font-weight:bold}blockquote{border-left:3px solid #95ce75;margin:12px 0;padding-left:16px}a{color:#116558}summary{cursor:pointer}#message{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere}article{overflow-wrap:anywhere}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#153b35;font:15px/1.55 system-ui}
+main,header{max-width:1240px;margin:auto;padding:22px 4%}nav{background:#10342f;color:white}
+header,.row,form,.filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}
+strong{font-size:25px;letter-spacing:-1px}em{color:#bbef80;font-style:normal}
+h1{font:normal clamp(36px,5vw,55px) Georgia;margin:16px 0 6px;letter-spacing:-2px}
+p{margin:6px 0 18px}small,summary{font-weight:550;color:#526c65}h3{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:#536f67;margin:22px 0 8px}
+input,button,select{border-radius:9px;border:1px solid #c8d4ce;font:inherit;padding:10px 14px;max-width:100%;background:white;color:inherit}
+button,select,summary{cursor:pointer}button{font-weight:600}button:hover{border-color:#326556}button:disabled{opacity:.55;cursor:wait}
+#run{background:#c0ef87;border-color:#afd87e}#message{margin:15px 0 20px;font-size:14px;color:#425f58}
+#layout{display:grid;grid-template-columns:minmax(300px,34%) minmax(0,1fr);gap:20px;align-items:start}
+article,aside,#metrics{background:white;border:1px solid #dce3da;border-radius:15px;overflow:hidden}
+article{padding:26px;overflow-wrap:anywhere}h2{margin:0 auto 0 0;font-size:24px;letter-spacing:-.7px}
+span{background:#fff0cf;color:#825315;padding:4px 10px;border-radius:20px;font-weight:650;font-size:13px}
+.fit{background:#def5d6;color:#21532b}.no{background:#eff0f4;color:#4d5266}
+blockquote{border-left:3px solid #95ce75;margin:14px 0;padding-left:16px}a{color:#116558}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 system-ui}
+.filters{padding:14px;gap:6px}.filters input{flex:1;min-width:90px}.filters select{padding:10px 5px}
+#list button{width:100%;border:0;border-top:1px solid #e3e9e4;border-radius:0;text-align:left;justify-content:space-between;padding:15px;overflow-wrap:anywhere}
+#list button[aria-pressed=true]{background:#edf7e7;box-shadow:inset 4px 0 #487a4e}#list button:hover{background:#f4f8f2}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:18px}
+#metrics div{padding:14px 22px;border-right:1px solid #e3e9e4}b{display:block;font-size:25px}
+details{border-top:1px solid #e3e9e4;padding-top:16px}#mode{color:#cff0b3}
+@media(max-width:800px){ #layout{grid-template-columns:1fr}#list{max-height:210px;overflow:auto}article{padding:18px}#metrics div{padding:10px 7px}#metrics small{font-size:11px}form input{width:100%}header{font-size:12px}}
 </style>
-<nav><header><strong><em>◈</em> Scout</strong>Company intelligence</header></nav>
-<main><h1>Company review</h1><p>Which software teams could benefit from developer onboarding automation?</p>
-<form id="controls"><input type="password" id="token" placeholder="Access token" aria-label="Access token" required><button>Load results</button><button type="button" id="run">Run pipeline</button></form>
-<div id="message" role="status">Enter the operator token to view results or start a run.</div><section id="cards"></section></main>
+<nav><header><strong><em>◈</em> Scout</strong><div id="mode">Recorded example</div></header></nav>
+<main>
+<h1>Company review</h1>
+<p>Which software teams could benefit from developer onboarding automation?</p>
+<form id="controls">
+<input type="password" id="token" placeholder="Access token" aria-label="Access token" required autocomplete="off">
+<button>Load results</button><button type="button" id="run">Run pipeline</button>
+</form>
+<div id="message" role="status">Enter a token to load live results.</div>
+<div id="metrics"></div>
+<div id="layout">
+<aside><div class="filters"><input type="search" id="search" placeholder="Find domain" aria-label="Find domain">
+<select id="filter" aria-label="Filter verdict"><option>All</option><option>Fit</option><option>Review</option><option>No fit</option><option>Pending</option></select></div>
+<div id="list"></div></aside>
+<article id="detail"></article>
+</div>
+</main>
 <script>
 const el=id=>document.getElementById(id)
-function add(parent,tag,text,cls=''){let n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n}
+let data={},selected='',timer,sequence=0
+function add(parent,tag,text,cls=''){
+ const n=document.createElement(tag)
+ n.className=cls;n.textContent=text;parent.append(n);return n
+}
+function badge(parent,fit){
+ return add(parent,'span',fit,fit==='Fit'?'fit':fit==='No fit'?'no':'')
+}
+function display(host){
+ selected=host
+ for(const b of el('list').children)b.setAttribute('aria-pressed',b.dataset.host===host)
+ const a=el('detail');a.replaceChildren()
+ if(!host){add(a,'p','No matching companies.');return}
+ const o=data[host],v=o.verdict,row=add(a,'div','','row')
+ add(row,'h2',host);badge(row,v?v.fit+' · '+v.confidence+'%':o.status)
+ add(a,'small',o.checked)
+ if(o.failure)add(a,'p',o.failure)
+ if(v){
+  add(a,'h3','Assessment');add(a,'p',v.reason)
+  if(v.limit)add(a,'small',v.limit)
+  add(a,'h3','Evidence')
+  for(const e of v.evidence){
+   const q=add(a,'blockquote',e.quote+'   ')
+   const url=o.signals[e.source].url
+   if(url.startsWith('https://')){
+    const link=add(q,'a',({site:'Homepage',hn:'Hacker News',npm:'npm',github:'GitHub'})[e.source]+' ↗')
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+   }
+  }
+  add(a,'h3','Follow-up');add(a,'p',v.question)
+ }
+ const d=add(a,'details','');add(d,'summary','Inspect signals ('+Object.keys(o.signals).length+')')
+ for(const [key,x] of Object.entries(o.signals))add(d,'pre',key+' · '+x.text)
+}
+function render(){
+ const totals=el('metrics'),list=el('list');list.replaceChildren();totals.replaceChildren()
+ const entries=Object.entries(data).sort((a,b)=>b[1].ts-a[1].ts)
+ for(const name of ['Companies','Fit','Review','No fit']){
+  const box=add(totals,'div','');add(box,'small',name)
+  add(box,'b',entries.filter(([,o])=>name==='Companies'||o.verdict?.fit===name).length)
+ }
+ for(const [host,o] of entries){
+  const fit=o.verdict?.fit||'Pending',filter=el('filter').value
+  if(!host.includes(el('search').value.toLowerCase().trim())||(filter!=='All'&&filter!==fit))continue
+  const b=add(list,'button',host,'row');b.dataset.host=host;badge(b,fit)
+  b.onclick=()=>display(host)
+ }
+ display([...list.children].some(b=>b.dataset.host===selected)?selected:list.firstChild?.dataset.host)
+}
 async function api(path,method='GET'){
- const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+el('token').value}})
+ const r=await fetch('/api/'+path,{method,cache:'no-store',headers:{Authorization:'Bearer '+el('token').value.trim()}})
  if(!r.ok&&r.status!==409)throw Error(r.status===401?'Check your access token.':'Service unavailable. Please retry.')
  return r.json()
 }
 async function load(start=false){
- const msg=el('message'),cards=el('cards')
+ if(!el('controls').reportValidity())return
+ clearTimeout(timer)
+ const id=++sequence,msg=el('message')
+ el('run').disabled=true;msg.textContent='Connecting…'
  try{
- if(start)await api('run','POST')
- let s=await api('status')
- msg.textContent=s.status==='running'?'Collecting signals and checking evidence…':s.status==='failed'?'Run failed · '+s.error:'Last run · '+s.status
- if(s.counts)msg.textContent+='   —   '+Object.entries(s.counts).map(([k,v])=>v+' '+k).join('  ·  ')
- renderCards(await api('results'))
- if(s.status==='running')setTimeout(()=>load(),3000)
- }catch(e){msg.textContent=e.message}
+  if(start)await api('run','POST')
+  const s=await api('status'),results=await api('results')
+  if(id!==sequence)return
+  data=results;el('mode').textContent='Live results';render()
+  msg.textContent=s.status==='running'?'Collecting signals and checking evidence…':s.status==='failed'?'Run failed · '+s.error:'Worker · '+s.status
+  if(s.counts)msg.textContent+='   —   '+Object.entries(s.counts).map(([k,v])=>v+' '+k).join('  ·  ')
+  if(s.status==='running'){timer=setTimeout(()=>load(),5000);return}
+ }catch(e){if(id===sequence)msg.textContent=e.message}
+ if(id===sequence)el('run').disabled=false
 }
-function renderCards(data){
- const cards=el('cards');cards.replaceChildren()
- for(const [host,o] of Object.entries(data).sort((a,b)=>b[1].ts-a[1].ts)){
- let a=add(cards,'article',''),row=add(a,'div','','row'),v=o.verdict
- add(row,'h2',host);add(row,'span',v?v.fit+' · '+v.confidence+'%':o.status)
- add(a,'small',o.checked);if(o.failure)add(a,'p',o.failure)
- if(v){add(a,'p',v.reason)
- for(const e of v.evidence){let q=add(a,'blockquote',e.quote+'   '),link=add(q,'a',e.source+' ↗');link.href=o.signals[e.source].url;link.target='_blank';link.rel='noopener noreferrer'}
- add(a,'label','Follow-up');add(a,'p',v.question)}
- let d=add(a,'details','');add(d,'summary','Inspect signals ('+Object.keys(o.signals).length+')')
- for(const [key,x] of Object.entries(o.signals))add(d,'pre',key+' · '+x.text)
- }
-}
-async function example(){
- const data=await (await fetch('/example')).json()
- if(el('token').value)return
- el('message').textContent='Recorded example · Enter an operator token above to access live results.'
- renderCards({'posthog.com':{...data,checked:'Sample verdict · Captured public sources'}})
-}
-example().catch(()=>{})
-el('controls').onsubmit=e=>{e.preventDefault();load()};el('run').onclick=()=>load(true)
+el('controls').onsubmit=e=>{e.preventDefault();load()}
+el('run').onclick=()=>load(true)
+el('filter').onchange=el('search').oninput=render
+el('token').oninput=()=>{sequence++;clearTimeout(timer);el('run').disabled=false;data={};render();el('mode').textContent='Disconnected';el('message').textContent='Load results or start a run.'}
+fetch('/example').then(r=>r.json()).then(example=>{
+ if(sequence)return
+ data={'posthog.com':{...example,checked:'Sample verdict · Captured public sources'}}
+ render()
+})
 </script></html>
