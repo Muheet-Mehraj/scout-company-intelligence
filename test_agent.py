@@ -147,3 +147,21 @@ class Adapters(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             judge(DATA)
+
+
+class Diagnostics(unittest.TestCase):
+    def test_sheets_errors(self):
+        from requests import HTTPError, Response
+
+        from app import describe_failure
+
+        r = Response()
+        r.status_code = 403
+        for body, expected in [
+            (b"SERVICE_DISABLED", "Enable"),
+            (b"private detail", "Share"),
+        ]:
+            r._content = body
+            message = describe_failure(HTTPError(response=r))
+            self.assertIn(expected, message)
+            self.assertNotIn(body.decode(), message)

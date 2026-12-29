@@ -4,6 +4,7 @@ import threading
 from contextlib import closing
 
 from flask import Flask, abort, render_template, request, send_from_directory
+from requests import HTTPError
 
 from agent import Sheet, connect, records, run
 
@@ -18,7 +19,7 @@ def worker():
             stats = run(Sheet(), db)
             state.update(status="finished", counts=stats)
     except Exception as e:
-        state.update(status="failed", error=type(e).__name__)
+        state.update(status="failed", error=describe_failure(e))
     finally:
         lock.release()
 
@@ -68,3 +69,34 @@ def status():
 def results():
     with closing(connect()) as db:
         return records(db)
+
+
+def describe_failure(exc):
+    if not isinstance(exc, HTTPError) or exc.response is None:
+        return type(exc).__name__
+    response = exc.response
+    code = response.status_code
+    hint = {
+        400: "Check the Companies tab and range",
+        401: "Check service account credentials",
+        403: "Share the spreadsheet with the service account as Editor",
+        404: "Check SHEET_ID and spreadsheet access",
+        429: "Quota reached. Retry later",
+    }.get(code, "Check Google Sheets availability")
+    if code == 403 and (
+        "SERVICE_DISABLED" in response.text or "accessNotConfigured" in response.text
+    ):
+        hint = "Enable Google Sheets API in the service account project"
+    return f"Google Sheets HTTP {code} — {hint}"
+
+
+if __name__ == "__main__":
+    try:
+        sheet = Sheet()
+        print(
+            "Sheets identity", sheet.api.credentials.service_account_email, flush=True
+        )
+        sheet.read("A1:B1")
+        print("Sheets preflight OK", flush=True)
+    except Exception as exc:
+        print("Sheets preflight", describe_failure(exc), flush=True)
