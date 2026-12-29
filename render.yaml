@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: scout-lh2
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: RUN_TOKEN
+        generateValue: true
+      - key: GOOGLE_CREDENTIALS
+        sync: false
+      - key: MODEL_KEY
+        sync: false
+      - key: SHEET_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
