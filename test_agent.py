@@ -284,3 +284,42 @@ class Sources(unittest.TestCase):
             stats = run(Rows("example.org"), db, lambda h: self.fail(), verdict)
         self.assertEqual(stats["processed"], 1)
         self.assertEqual(stats["retries"], 0)
+
+
+class RefreshTimerTests(unittest.TestCase):
+    def test_period(self):
+        from refresh_timer import due
+
+        self.assertTrue(due({}, 100))
+        self.assertFalse(due({"started": 100}, 699))
+        self.assertTrue(due({"started": 100}, 700))
+
+    @patch.dict(os.environ, DATABASE_URL="test")
+    @patch("app.connect")
+    @patch("app.Sheet")
+    @patch("app.run")
+    def test_timer_and_overlap(self, run_mock, sheet, connect):
+        import app as service
+
+        db = connect.return_value
+        run_mock.return_value = {"processed": 0}
+        with patch("app.timer.claim", return_value=False):
+            lock.acquire()
+            service.worker("timer")
+            run_mock.assert_not_called()
+        with (
+            patch("app.timer.claim", return_value=True),
+            patch("app.timer.latest", return_value={}),
+            patch("app.timer.record") as record,
+        ):
+            lock.acquire()
+            service.worker("timer")
+            run_mock.assert_called_once_with(sheet.return_value, db)
+            self.assertEqual(record.call_count, 2)
+            self.assertEqual(service.state["status"], "finished")
+            self.assertEqual(service.state["source"], "timer")
+            with patch("app.timer.latest", return_value=service.state):
+                lock.acquire()
+                service.worker("timer")
+                self.assertEqual(run_mock.call_count, 1)
+        self.assertFalse(lock.locked())

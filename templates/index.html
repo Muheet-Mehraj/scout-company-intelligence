@@ -111,7 +111,7 @@ async function load(start=false){
   const s=await api('status'),results=await api('results')
   if(id!==sequence)return
   data=results;el('mode').textContent='Live results';render()
-  msg.textContent=s.status==='running'?'Collecting signals and checking evidence…':s.status==='failed'?'Run failed · '+s.error:'Worker · '+s.status
+  msg.textContent=s.status==='running'?'Collecting signals and checking evidence…':s.status==='failed'?'Run failed · '+s.error:'Worker · '+s.status+(s.source?' · '+s.source:'')+(s.finished_at?' · '+new Date(s.finished_at).toLocaleString():'')
   if(s.counts)msg.textContent+='   —   '+Object.entries(s.counts).map(([k,v])=>v+' '+k).join('  ·  ')
   if(s.status==='running'){timer=setTimeout(()=>load(),5000);return}
  }catch(e){if(id===sequence)msg.textContent=e.message}

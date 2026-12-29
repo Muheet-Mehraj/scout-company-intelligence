@@ -1,11 +1,13 @@
 import hmac
 import os
 import threading
+import time
 from contextlib import closing
 
 from flask import Flask, abort, render_template, request, send_from_directory
 from requests import HTTPError
 
+import refresh_timer as timer
 from agent import Sheet, connect, records, run
 from scheduler import authorized
 
@@ -14,15 +16,57 @@ lock = threading.Lock()
 state = {"status": "idle"}
 
 
-def worker():
+def worker(source="dashboard"):
+    global state
+    persistent = bool(os.getenv("DATABASE_URL"))
     try:
         with closing(connect()) as db:
-            stats = run(Sheet(), db)
-            state.update(status="finished", counts=stats)
-    except Exception as e:
-        state.update(status="failed", error=describe_failure(e))
+            if persistent:
+                if not timer.claim(db):
+                    if source != "timer":
+                        state = {
+                            "status": "failed",
+                            "error": "Another worker is running",
+                        }
+                    return
+                if source == "timer":
+                    previous = timer.latest(db)
+                    if not timer.due(previous, time.time()):
+                        if previous and previous["status"] != "running":
+                            state = previous
+                        return
+            info = {
+                "status": "running",
+                "source": source,
+                "started": time.time(),
+                "started_at": timer.timestamp(),
+            }
+            state = info
+            if persistent:
+                timer.record(db, info)
+            try:
+                stats = run(Sheet(), db)
+                result = dict(info, status="finished", counts=stats)
+            except Exception as exc:
+                result = dict(info, status="failed", error=describe_failure(exc))
+            result["finished_at"] = timer.timestamp()
+            if persistent:
+                timer.record(db, result)
+            state = result
+            print("Scout refresh", result, flush=True)
+    except Exception as exc:
+        state = {"status": "failed", "error": describe_failure(exc), "source": source}
+        print("Refresh unavailable", type(exc).__name__, flush=True)
     finally:
         lock.release()
+
+
+def timer_loop():
+    time.sleep(20)
+    while True:
+        if lock.acquire(False):
+            worker("timer")
+        time.sleep(30)
 
 
 @app.get("/")
@@ -63,9 +107,14 @@ def auth():
 def start():
     if not lock.acquire(False):
         return {"status": "running"}, 409
-    state.clear()
-    state.update(status="running")
-    threading.Thread(target=worker, daemon=True).start()
+    global state
+    source = (
+        "github"
+        if request.headers.get("Authorization", "").startswith("GitHub ")
+        else "dashboard"
+    )
+    state = {"status": "running", "source": source}
+    threading.Thread(target=worker, args=(source,), daemon=True).start()
     return {"status": "accepted"}, 202
 
 
@@ -109,3 +158,11 @@ if __name__ == "__main__":
         print("Sheets preflight OK", flush=True)
     except Exception as exc:
         print("Sheets preflight", describe_failure(exc), flush=True)
+
+if (
+    __name__ == "app"
+    and os.getenv("RENDER") == "true"
+    and os.getenv("DATABASE_URL")
+    and os.getenv("SCOUT_TIMER", "on") == "on"
+):
+    threading.Thread(target=timer_loop, daemon=True, name="scout-timer").start()
