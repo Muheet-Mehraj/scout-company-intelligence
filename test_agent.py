@@ -1,0 +1,149 @@
+import os
+import sqlite3
+import unittest
+from unittest.mock import patch
+
+from agent import records, run, validate
+from app import app, lock
+from signals import domain, public_ip, related
+
+DATA = {
+    "site": {"text": "Developer tools", "url": "https://example.org"},
+    "npm": {"text": "example-js", "url": "https://npmjs.com"},
+}
+
+
+def verdict(data):
+    return validate(
+        {
+            "fit": "Fit",
+            "confidence": 90,
+            "reason": "Tools target developers",
+            "question": "How is activation measured?",
+            "evidence": [{"source": k, "quote": v["text"]} for k, v in data.items()],
+        },
+        data,
+    )
+
+
+class Rows:
+    def __init__(self, *hosts):
+        self.rows = [["Name", h] for h in hosts]
+
+    def read(self):
+        return self.rows
+
+    def write(self, i, h, values):
+        self.rows[i - 2][2:] = values
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+
+    def test_duplicate_and_new(self):
+        sheet = Rows("www.example.org", "EXAMPLE.ORG")
+        self.assertEqual(run(sheet, self.db, lambda h: DATA, verdict)["processed"], 1)
+        self.assertEqual(run(sheet, self.db)["synced"], 0)
+        sheet.rows.append(["New", "other.org"])
+        self.assertEqual(run(sheet, self.db, lambda h: DATA, verdict)["processed"], 1)
+        self.assertEqual(len(records(self.db)), 2)
+
+    def test_failure(self):
+        sheet = Rows("bad.org", "ok.org", "invalid")
+        stats = run(sheet, self.db, lambda h: DATA if h == "ok.org" else {}, verdict)
+        self.assertEqual(stats["retries"], 1)
+        self.assertEqual(stats["invalid"], 1)
+        self.assertEqual(sheet.rows[1][2], "Done")
+
+    def test_repair(self):
+        sheet = Rows("example.org")
+        with patch.object(sheet, "write", side_effect=TimeoutError):
+            self.assertEqual(run(sheet, self.db, lambda h: DATA, verdict)["errors"], 1)
+        self.assertEqual(run(sheet, self.db)["synced"], 1)
+
+    def test_quota(self):
+        sheet = Rows("example.org")
+
+        def fail(data):
+            raise TimeoutError()
+
+        run(sheet, self.db, lambda h: DATA, fail)
+        with patch(
+            "agent.time.time", return_value=records(self.db)["example.org"]["ts"] + 901
+        ):
+            run(sheet, self.db, lambda h: self.fail(), verdict)
+        self.assertEqual(sheet.rows[0][2], "Done")
+
+    def test_grounding(self):
+        v = verdict({"site": DATA["site"]})
+        self.assertEqual((v["fit"], v["confidence"]), ("Review", 45))
+        v["evidence"][0]["quote"] = "invented"
+        with self.assertRaises(ValueError):
+            validate(v, DATA)
+
+    def test_domains(self):
+        for h in [
+            "127.0.0.1",
+            "http://bad.org",
+            "evil.com@host.com",
+            "a.com:80",
+            "localhost",
+            "hi.com/a",
+        ]:
+            with self.assertRaises(ValueError):
+                domain(h)
+        with patch("socket.gethostbyname", return_value="169.254.169.254"):
+            with self.assertRaises(ValueError):
+                public_ip("a.org")
+        self.assertFalse(related("https://notexample.org", "example.org"))
+
+    @patch.dict(os.environ, RUN_TOKEN="test")
+    def test_access(self):
+        c = app.test_client()
+        self.assertEqual(c.get("/api/results").status_code, 401)
+        self.assertEqual(c.get("/").status_code, 200)
+        with lock:
+            self.assertEqual(
+                c.post(
+                    "/api/run", headers={"Authorization": "Bearer test"}
+                ).status_code,
+                409,
+            )
+
+
+class Adapters(unittest.TestCase):
+    def test_row_changed(self):
+        from unittest.mock import Mock
+
+        from agent import Sheet
+
+        sheet = Sheet.__new__(Sheet)
+        sheet.url = "https://example.org/"
+        sheet.api = Mock()
+        sheet.api.get.return_value.json.return_value = {"values": [["other.org"]]}
+        with self.assertRaises(RuntimeError):
+            sheet.write(2, "example.org", ["Fit"])
+        sheet.api.put.assert_not_called()
+        sheet.write(2, "other.org", ["=literal"])
+        self.assertEqual(
+            sheet.api.put.call_args.kwargs["params"]["valueInputOption"], "RAW"
+        )
+
+    @patch.dict(os.environ, MODEL_KEY="example")
+    @patch("agent.requests.post")
+    def test_model_adapter(self, post):
+        import json
+
+        from agent import judge
+
+        post.return_value.json.return_value = {
+            "choices": [{"message": {"content": json.dumps(verdict(DATA))}}]
+        }
+        self.assertEqual(judge(DATA)["fit"], "Fit")
+        post.return_value.json.return_value = {
+            "choices": [{"message": {"content": "not json"}}]
+        }
+        with self.assertRaises(ValueError):
+            judge(DATA)
