@@ -1,0 +1,31 @@
+name: Refresh companies
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: refresh
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      URL: ${{ vars.APP_URL }}
+      TOKEN: ${{ secrets.RUN_TOKEN }}
+    steps:
+      - name: Wake service, trigger and monitor
+        run: |
+          set -eu
+          curl -fsS --retry 4 --max-time 100 "$URL/health"
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "$URL/api/run"
+          for i in {1..60}; do
+            sleep 8
+            result=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$URL/api/status")
+            echo "$result"
+            case $(jq -r .status <<< "$result") in
+              finished) jq -e '.counts.errors == 0 and .counts.retries == 0' <<< "$result"; exit ;;
+              running) continue ;;
+              *) exit 1 ;;
+            esac
+          done
+          exit 1

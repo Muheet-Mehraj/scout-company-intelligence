@@ -1,0 +1,16 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt ruff==0.17.8
+      - run: ruff check --isolated --select E4,E7,E9,F,I . && python -m unittest -v
+      - run: docker build -t scout .
+      - run: docker run --rm scout python -c "from app import app; assert app.test_client().get('/health').status_code == 200"
