@@ -1,26 +1,38 @@
 name: Refresh companies
 on:
   schedule:
-    - cron: '17,47 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
-permissions: {}
+  push:
+    branches: [main]
+    paths: ['.github/workflows/run.yml']
+permissions:
+  id-token: write
 concurrency: refresh
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
-      URL: ${{ vars.APP_URL }}
-      TOKEN: ${{ secrets.RUN_TOKEN }}
+      URL: https://scout-lh2.onrender.com
     steps:
       - name: Wake service, trigger and monitor
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
+          identity() {
+            token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fscout-lh2.onrender.com" | jq -er .value)
+            echo "::add-mask::$token"
+          }
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then sleep 100; fi
           curl -fsS --retry 4 --max-time 100 "$URL/health"
-          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "$URL/api/run"
-          for i in {1..60}; do
+          identity
+          curl -fsS -X POST -H "Authorization: GitHub $token" "$URL/api/run"
+          for i in {1..80}; do
             sleep 8
-            result=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$URL/api/status")
+            if (( i % 20 == 0 )); then identity; fi
+            result=$(curl -fsS --retry 2 -H "Authorization: GitHub $token" "$URL/api/status")
             echo "$result"
             case $(jq -r .status <<< "$result") in
               finished) jq -e '.counts.errors == 0 and .counts.retries == 0' <<< "$result"; exit ;;
