@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scout · Company intelligence</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#173731;font:16px/1.55 system-ui}main,header{max-width:1050px;margin:auto;padding:24px}
+nav{background:#10342f;color:white}header,.row,form{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}em{color:#bbef80;font-style:normal}
+h1{font:normal clamp(36px,5vw,58px) Georgia;margin:24px 0 6px;letter-spacing:-2px}p{margin:6px 0 18px}small,label,summary{font-weight:650;color:#49625b}
+input,button{border-radius:8px;border:1px solid #bbc7be;font:inherit;padding:11px 16px;max-width:100%}button{cursor:pointer;background:white;color:inherit;font-weight:600}button:last-child{background:#c0ef87;border-color:#afd87e}
+article{background:white;border:1px solid #dce3da;border-radius:14px;padding:26px;margin:16px 0}h2{margin:0 auto 0 0;font-size:22px}span{background:#eef3e8;padding:4px 12px;border-radius:20px;font-weight:bold}blockquote{border-left:3px solid #95ce75;margin:12px 0;padding-left:16px}a{color:#116558}summary{cursor:pointer}#message{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere}article{overflow-wrap:anywhere}
+</style>
+<nav><header><strong><em>◈</em> Scout</strong>Company intelligence</header></nav>
+<main><h1>Company review</h1><p>Which software teams could benefit from developer onboarding automation?</p>
+<form id="controls"><input type="password" id="token" placeholder="Access token" aria-label="Access token" required><button>Load results</button><button type="button" id="run">Run pipeline</button></form>
+<div id="message" role="status">Enter the operator token to view results or start a run.</div><section id="cards"></section></main>
+<script>
+const el=id=>document.getElementById(id)
+function add(parent,tag,text,cls=''){let n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n}
+async function api(path,method='GET'){
+ const r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+el('token').value}})
+ if(!r.ok&&r.status!==409)throw Error(r.status===401?'Check your access token.':'Service unavailable. Please retry.')
+ return r.json()
+}
+async function load(start=false){
+ const msg=el('message'),cards=el('cards')
+ try{
+ if(start)await api('run','POST')
+ let s=await api('status')
+ msg.textContent=s.status==='running'?'Collecting signals and checking evidence…':s.status==='failed'?'Run failed · '+s.error:'Last run · '+s.status
+ if(s.counts)msg.textContent+='   —   '+Object.entries(s.counts).map(([k,v])=>v+' '+k).join('  ·  ')
+ const data=await api('results');cards.replaceChildren()
+ for(const [host,o] of Object.entries(data).sort((a,b)=>b[1].ts-a[1].ts)){
+ let a=add(cards,'article',''),row=add(a,'div','','row'),v=o.verdict
+ add(row,'h2',host);add(row,'span',v?v.fit+' · '+v.confidence+'%':o.status)
+ add(a,'small',o.checked)
+ if(v){add(a,'p',v.reason)
+ for(const e of v.evidence){let q=add(a,'blockquote',e.quote+'   '),link=add(q,'a',e.source+' ↗');link.href=o.signals[e.source].url;link.target='_blank';link.rel='noopener noreferrer'}
+ add(a,'label','Follow-up');add(a,'p',v.question)}
+ let d=add(a,'details','');add(d,'summary','Inspect signals ('+Object.keys(o.signals).length+')')
+ for(const [key,x] of Object.entries(o.signals))add(d,'pre',key+' · '+x.text)
+ }
+ if(s.status==='running')setTimeout(()=>load(),3000)
+ }catch(e){msg.textContent=e.message}
+}
+el('controls').onsubmit=e=>{e.preventDefault();load()};el('run').onclick=()=>load(true)
+</script></html>
