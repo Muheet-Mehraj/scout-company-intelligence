@@ -260,3 +260,27 @@ class Sources(unittest.TestCase):
 
         self.assertEqual(collect("blocked.org"), {})
         metadata.assert_not_called()
+
+    def test_timeout_reuses_evidence(self):
+        from agent import save
+
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        records(db)
+        save(
+            db,
+            "example.org",
+            {
+                "status": "Model retry",
+                "ts": 1000,
+                "collected": 1000,
+                "checked": "then",
+                "signals": DATA,
+                "failure": "ReadTimeout",
+                "source_version": 4,
+            },
+        )
+        with patch("agent.time.time", return_value=1121):
+            stats = run(Rows("example.org"), db, lambda h: self.fail(), verdict)
+        self.assertEqual(stats["processed"], 1)
+        self.assertEqual(stats["retries"], 0)

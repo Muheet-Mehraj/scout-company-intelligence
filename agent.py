@@ -98,7 +98,7 @@ def judge(data):
                 {"role": "user", "content": json.dumps(payload)},
             ],
         },
-        timeout=30,
+        timeout=(8, 65),
     )
     r.raise_for_status()
     verdict = json.loads(r.json()["choices"][0]["message"]["content"])
@@ -232,6 +232,8 @@ def run(sheet, db, enrich=collect, decide=judge):
             old = cache.get(host, {})
             obj = old
             ttl = 604800 if old.get("verdict") else 900
+            if old.get("failure") == "ReadTimeout":
+                ttl = 120
             if old.get("source_version") != 4 and (
                 old.get("verdict") or old.get("failure") == "ValueError"
             ):
