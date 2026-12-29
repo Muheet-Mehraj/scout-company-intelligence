@@ -8,4 +8,4 @@ RUN --mount=type=secret,id=ca if [ -f /run/secrets/ca ]; then export PIP_CERT=/r
 RUN chown -R scout:scout /app
 USER scout
 EXPOSE 8000
-CMD ["sh","-c","python app.py; exec gunicorn -w 1 --threads 4 -b 0.0.0.0:${PORT:-8000} app:app"]
+CMD ["sh","-c","exec gunicorn -w 1 --threads 4 -b 0.0.0.0:${PORT:-8000} app:app"]
