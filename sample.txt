@@ -1,0 +1,32 @@
+{
+  "signals": {
+    "hn": {
+      "url": "https://hn.algolia.com/api/v1/search?query=posthog.com&restrictSearchableAttributes=url&tags=story",
+      "text": "Why our website looks like an operating system (684 points, item 45217269) | Burning money on paid ads for a dev tool – what we've learned (679 points, item 37700847) | Job interview questions engineers should ask, but don't (524 points, item 31906933)"
+    },
+    "npm": {
+      "url": "https://registry.npmjs.org/-/v1/search?text=posthog.com&size=20",
+      "text": "posthog-js | @posthog/react | posthog-docusaurus"
+    },
+    "site": {
+      "url": "https://posthog.com/",
+      "text": "Products Pricing Docs Community Company More Get started – free Home MCP CLI Scalability Pricing Learn Demo Talk to a human About us Company handbook Newsletter Careers Store Trash Your product's context layer PostHog ingests and stores your analytics, errors, replays, and business data so you and your agents can query and act on it. Join 500,000+ teams already shipping with PostHog. Set up for free 97% of users pay us $0 No credit card required Setup wizard installs PostHog for you Get started Install with AI Happier in the terminal? Skip the browser: npx -y @posthog/wizard@latest Ask PostHog anything Give agents product context Ship with PostHog Illustrative demo: PostHog AI investigates falling paid conversion using Google Ads traffic, PostHog funnels, Stripe payments, and GitHub changes. It finds an extra required field at mobile checkout and recommends testing a shorter checkout. All findings are sample data. What can I help you with? Add context Describe the task in detail... Auto Default · Claude Sonnet 5.5 High Coding Product analytics SQL Session replay SDK setup Feature flags Experiments Surveys Docs PostHog AI Sample data Why are signups growing, but paid conversions falling? I’ll trace the path from ad click to paying customer. Google Ads Compare campaign traffic PostHog Analyze the signup → payment funnel Stripe Check payments and declines GitHub Review recent checkout changes The drop starts before payment. A new required field is losing customers at mobile checkout. Test a shorter mobile checkout. Ask PostHog anything PostHog is the single place to ingest, st"
+    }
+  },
+  "verdict": {
+    "fit": "Fit",
+    "confidence": 82,
+    "reason": "PostHog offers a setup wizard and a JavaScript package. That makes SDK activation a plausible target for automation, although the existing wizard may already meet most developers’ needs.",
+    "evidence": [
+      {
+        "source": "site",
+        "quote": "Setup wizard installs PostHog for you"
+      },
+      {
+        "source": "npm",
+        "quote": "posthog-js"
+      }
+    ],
+    "question": "Where do developers drop off between installing posthog-js and sending the first verified event?"
+  }
+}
