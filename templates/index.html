@@ -79,7 +79,7 @@ function display(host){
   add(a,'h3','Follow-up');add(a,'p',v.question)
  }
  const d=add(a,'details','');add(d,'summary','Inspect signals ('+Object.keys(o.signals).length+')')
- for(const [key,x] of Object.entries(o.signals))add(d,'pre',key+' · '+x.text)
+ for(const [key,x] of Object.entries(o.signals))add(d,'pre',(x.method||key)+' · '+x.text)
 }
 function render(){
  const totals=el('metrics'),list=el('list');list.replaceChildren();totals.replaceChildren()

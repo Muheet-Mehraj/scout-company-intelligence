@@ -139,9 +139,22 @@ class Adapters(unittest.TestCase):
         from agent import judge
 
         post.return_value.json.return_value = {
-            "choices": [{"message": {"content": json.dumps(verdict(DATA))}}]
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {**verdict(DATA), "evidence": ["site-1", "npm-1"]}
+                        )
+                    }
+                }
+            ]
         }
         self.assertEqual(judge(DATA)["fit"], "Fit")
+        post.return_value.json.return_value = {
+            "choices": [{"message": {"content": json.dumps({"evidence": ["site-99"]})}}]
+        }
+        with self.assertRaises(ValueError):
+            judge(DATA)
         post.return_value.json.return_value = {
             "choices": [{"message": {"content": "not json"}}]
         }
@@ -229,3 +242,21 @@ class Sources(unittest.TestCase):
         self.assertEqual(
             verdict({"hn": DATA["site"], "npm": DATA["npm"]})["fit"], "Review"
         )
+
+    def test_public_description(self):
+        from signals import HeadText
+
+        p = HeadText()
+        p.feed(
+            '<title>Site</title><meta name="description" content="Example"><script>ignore</script>'
+        )
+        self.assertEqual(p.parts, ["Site", "Example"])
+
+    @patch("signals.search", side_effect=LookupError)
+    @patch("signals.metadata")
+    @patch("signals.homepage", side_effect=ValueError("blocked"))
+    def test_block_is_respected(self, site, metadata, search):
+        from signals import collect
+
+        self.assertEqual(collect("blocked.org"), {})
+        metadata.assert_not_called()

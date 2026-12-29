@@ -1,9 +1,12 @@
 import ipaddress
 import re
 import socket
+from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 import requests
+import urllib3
+from playwright.sync_api import TimeoutError as BrowserTimeout
 from playwright.sync_api import sync_playwright
 
 
@@ -62,7 +65,7 @@ def homepage(host):
                     route.abort()
 
             page.route("**/*", guard)
-            r = page.goto("https://" + host, wait_until="commit", timeout=30000)
+            r = page.goto("https://" + host, wait_until="commit", timeout=16000)
             if not r or not r.ok:
                 raise ValueError("Blocked")
             # Read above-the-fold content without waiting on slow asset requests.
@@ -125,11 +128,75 @@ def search(host, source):
     return {"url": url, "text": " | ".join(matches[:3])[:500]}
 
 
+class HeadText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.title = False
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        self.title = tag == "title"
+        fields = dict(attrs)
+        if tag == "meta" and (fields.get("name") or fields.get("property")) in {
+            "description",
+            "og:description",
+        }:
+            self.parts.append(fields.get("content") or "")
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.title = False
+
+    def handle_data(self, data):
+        if self.title:
+            self.parts.append(data)
+
+
+def metadata(host):
+    # Only on browser timeout. Pin TLS to the validated IP and reject redirects.
+    with urllib3.HTTPSConnectionPool(
+        public_ip(host),
+        port=443,
+        server_hostname=host,
+        assert_hostname=host,
+        cert_reqs="CERT_REQUIRED",
+    ) as pool:
+        with pool.urlopen(
+            "GET",
+            "/",
+            headers={"Host": host, "Accept-Encoding": "identity"},
+            preload_content=False,
+            redirect=False,
+            retries=False,
+            timeout=urllib3.Timeout(connect=4, read=6),
+        ) as response:
+            if response.status != 200 or "text/html" not in response.headers.get(
+                "Content-Type", ""
+            ):
+                raise ValueError("No HTML")
+            parser = HeadText()
+            parser.feed(
+                response.read(131072, decode_content=False).decode("utf8", "replace")
+            )
+    text = " ".join(" ".join(dict.fromkeys(parser.parts)).split())[:800]
+    if len(text) < 50 or re.search(
+        "captcha|verify you are human|just a moment|access denied", text, re.I
+    ):
+        raise ValueError("No description")
+    return {"url": "https://" + host + "/", "text": text, "method": "HTML metadata"}
+
+
 def collect(host):
     data = {}
     for key in ("site", "hn", "npm", "github"):
         try:
-            data[key] = homepage(host) if key == "site" else search(host, key)
+            if key == "site":
+                try:
+                    data[key] = homepage(host)
+                except BrowserTimeout:
+                    data[key] = metadata(host)
+            else:
+                data[key] = search(host, key)
         except Exception as e:
             print(host, key, type(e).__name__, flush=True)
     return data
