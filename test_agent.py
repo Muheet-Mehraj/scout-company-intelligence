@@ -165,3 +165,15 @@ class Diagnostics(unittest.TestCase):
             message = describe_failure(HTTPError(response=r))
             self.assertIn(expected, message)
             self.assertNotIn(body.decode(), message)
+
+    def test_provider_failure_is_redacted(self):
+        from requests import HTTPError, Response
+
+        from agent import model_error
+
+        r = Response()
+        r.status_code = 429
+        r._content = b"private detail"
+        msg = model_error(HTTPError(response=r))
+        self.assertIn("429", msg)
+        self.assertNotIn("private", msg)

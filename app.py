@@ -13,10 +13,10 @@ lock = threading.Lock()
 state = {"status": "idle"}
 
 
-def worker():
+def worker(recover=False):
     try:
         with closing(connect()) as db:
-            stats = run(Sheet(), db)
+            stats = run(Sheet(), db, recover=True) if recover else run(Sheet(), db)
             state.update(status="finished", counts=stats)
     except Exception as e:
         state.update(status="failed", error=describe_failure(e))
@@ -90,6 +90,14 @@ def describe_failure(exc):
     return f"Google Sheets HTTP {code} — {hint}"
 
 
+def recover_pending():
+    with closing(connect()) as db:
+        return any(
+            o["status"] == "Model retry" and not o.get("diagnosed")
+            for o in records(db).values()
+        )
+
+
 if __name__ == "__main__":
     try:
         sheet = Sheet()
@@ -100,3 +108,12 @@ if __name__ == "__main__":
         print("Sheets preflight OK", flush=True)
     except Exception as exc:
         print("Sheets preflight", describe_failure(exc), flush=True)
+
+
+if __name__ == "app" and os.getenv("RENDER") and os.getenv("DATABASE_URL"):
+    try:
+        if recover_pending() and lock.acquire(False):
+            state.update(status="running")
+            threading.Thread(target=worker, args=(True,), daemon=True).start()
+    except Exception as exc:
+        print("Recovery skipped", type(exc).__name__, flush=True)

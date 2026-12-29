@@ -35,7 +35,7 @@ function renderCards(data){
  for(const [host,o] of Object.entries(data).sort((a,b)=>b[1].ts-a[1].ts)){
  let a=add(cards,'article',''),row=add(a,'div','','row'),v=o.verdict
  add(row,'h2',host);add(row,'span',v?v.fit+' · '+v.confidence+'%':o.status)
- add(a,'small',o.checked)
+ add(a,'small',o.checked);if(o.failure)add(a,'p',o.failure)
  if(v){add(a,'p',v.reason)
  for(const e of v.evidence){let q=add(a,'blockquote',e.quote+'   '),link=add(q,'a',e.source+' ↗');link.href=o.signals[e.source].url;link.target='_blank';link.rel='noopener noreferrer'}
  add(a,'label','Follow-up');add(a,'p',v.question)}

@@ -40,15 +40,52 @@ def validate(v, data):
     return v
 
 
+def model_error(exc):
+    if not isinstance(exc, requests.HTTPError) or exc.response is None:
+        return type(exc).__name__
+    r = exc.response
+    reason = {
+        400: "Check API key and request format",
+        401: "Invalid API key",
+        403: "Model access denied",
+        404: "Model unavailable",
+        429: "Quota or rate limit reached",
+    }.get(r.status_code, "Provider failure")
+    for marker in (
+        "API_KEY_INVALID",
+        "API_KEY_SERVICE_BLOCKED",
+        "SERVICE_DISABLED",
+        "API_KEY_EXPIRED",
+    ):
+        if marker in r.text:
+            reason = marker
+    return f"Model HTTP {r.status_code} - {reason}"
+
+
 def judge(data):
+    try:
+        return request_verdict(data, os.getenv("MODEL", "gemini-2.5-flash-lite"))
+    except requests.HTTPError as exc:
+        if (
+            exc.response is None
+            or exc.response.status_code != 404
+            or os.getenv("MODEL_URL")
+            or os.getenv("MODEL")
+        ):
+            raise
+        print("Default model unavailable, trying Gemini 3.1 Flash Lite", flush=True)
+        return request_verdict(data, "gemini-3.1-flash-lite")
+
+
+def request_verdict(data, model):
     r = requests.post(
         os.getenv(
             "MODEL_URL",
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         ),
-        headers={"Authorization": "Bearer " + os.environ["MODEL_KEY"]},
+        headers={"Authorization": "Bearer " + os.environ["MODEL_KEY"].strip()},
         json={
-            "model": os.getenv("MODEL", "gemini-2.5-flash-lite"),
+            "model": model,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": PROMPT},
@@ -139,7 +176,7 @@ def records(db):
     return {h: json.loads(v) for h, v in db.execute("SELECT host,payload FROM results")}
 
 
-def run(sheet, db, enrich=collect, decide=judge):
+def run(sheet, db, enrich=collect, decide=judge, recover=False):
     cache = records(db)
     rows = sheet.read()
     stats = dict(processed=0, retries=0, invalid=0, synced=0, errors=0)
@@ -172,9 +209,14 @@ def run(sheet, db, enrich=collect, decide=judge):
     for host in sorted(groups, key=lambda h: cache.get(h, {}).get("ts", 0)):
         try:
             old = cache.get(host, {})
+            pending = old.get("status") == "Model retry" and not old.get("diagnosed")
+            if recover and not pending:
+                continue
             obj = old
             ttl = 604800 if old.get("verdict") else 900
-            if time.time() - old.get("ts", 0) > ttl and stats["processed"] < 5:
+            if (recover or time.time() - old.get("ts", 0) > ttl) and stats[
+                "processed"
+            ] < 5:
                 stats["processed"] += 1
                 data = (
                     old.get("signals")
@@ -197,7 +239,9 @@ def run(sheet, db, enrich=collect, decide=judge):
                         obj["verdict"] = decide(data)
                         obj["status"] = "Done"
                     except Exception as e:
-                        print(host, type(e).__name__, flush=True)
+                        obj["diagnosed"] = True
+                        obj["failure"] = model_error(e)
+                        print(host, obj["failure"], flush=True)
                     save(db, host, obj)
                 if not obj.get("verdict"):
                     stats["retries"] += 1
