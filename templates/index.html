@@ -26,7 +26,12 @@ async function load(start=false){
  let s=await api('status')
  msg.textContent=s.status==='running'?'Collecting signals and checking evidence…':s.status==='failed'?'Run failed · '+s.error:'Last run · '+s.status
  if(s.counts)msg.textContent+='   —   '+Object.entries(s.counts).map(([k,v])=>v+' '+k).join('  ·  ')
- const data=await api('results');cards.replaceChildren()
+ renderCards(await api('results'))
+ if(s.status==='running')setTimeout(()=>load(),3000)
+ }catch(e){msg.textContent=e.message}
+}
+function renderCards(data){
+ const cards=el('cards');cards.replaceChildren()
  for(const [host,o] of Object.entries(data).sort((a,b)=>b[1].ts-a[1].ts)){
  let a=add(cards,'article',''),row=add(a,'div','','row'),v=o.verdict
  add(row,'h2',host);add(row,'span',v?v.fit+' · '+v.confidence+'%':o.status)
@@ -37,8 +42,13 @@ async function load(start=false){
  let d=add(a,'details','');add(d,'summary','Inspect signals ('+Object.keys(o.signals).length+')')
  for(const [key,x] of Object.entries(o.signals))add(d,'pre',key+' · '+x.text)
  }
- if(s.status==='running')setTimeout(()=>load(),3000)
- }catch(e){msg.textContent=e.message}
 }
+async function example(){
+ const data=await (await fetch('/example')).json()
+ if(el('token').value)return
+ el('message').textContent='Recorded example · Enter an operator token above to access live results.'
+ renderCards({'posthog.com':{...data,checked:'Sample verdict · Captured public sources'}})
+}
+example().catch(()=>{})
 el('controls').onsubmit=e=>{e.preventDefault();load()};el('run').onclick=()=>load(true)
 </script></html>

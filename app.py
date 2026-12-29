@@ -3,7 +3,7 @@ import os
 import threading
 from contextlib import closing
 
-from flask import Flask, abort, render_template, request
+from flask import Flask, abort, render_template, request, send_from_directory
 
 from agent import Sheet, connect, records, run
 
@@ -26,6 +26,11 @@ def worker():
 @app.get("/")
 def home():
     return render_template("index.html")
+
+
+@app.get("/example")
+def example():
+    return send_from_directory(app.root_path, "sample.txt", mimetype="application/json")
 
 
 @app.get("/health")
