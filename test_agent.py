@@ -201,3 +201,31 @@ class SchedulerTests(unittest.TestCase):
         headers = {"Authorization": "GitHub signed"}
         self.assertEqual(c.get("/api/status", headers=headers).status_code, 200)
         self.assertEqual(c.get("/api/results", headers=headers).status_code, 401)
+
+
+class Sources(unittest.TestCase):
+    @patch("signals.requests.get")
+    def test_verified_profile(self, get):
+        from signals import search
+
+        profile = {
+            "login": "acme",
+            "public_repos": 12,
+            "blog": "https://acme.org",
+            "is_verified": True,
+        }
+        get.return_value.json.return_value = profile
+        result = search("acme.org", "github")
+        self.assertIn("12 public repositories", result["text"])
+        for changes in [{"is_verified": False}, {"blog": "https://wrong.org"}]:
+            get.return_value.json.return_value = {**profile, **changes}
+            with self.assertRaises(LookupError):
+                search("acme.org", "github")
+
+    def test_corroboration(self):
+        self.assertEqual(
+            verdict({"github": DATA["site"], "npm": DATA["npm"]})["fit"], "Fit"
+        )
+        self.assertEqual(
+            verdict({"hn": DATA["site"], "npm": DATA["npm"]})["fit"], "Review"
+        )

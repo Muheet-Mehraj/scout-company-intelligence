@@ -62,12 +62,16 @@ def homepage(host):
                     route.abort()
 
             page.route("**/*", guard)
-            r = page.goto(
-                "https://" + host, wait_until="domcontentloaded", timeout=30000
-            )
+            r = page.goto("https://" + host, wait_until="commit", timeout=30000)
             if not r or not r.ok:
                 raise ValueError("Blocked")
-            body = " ".join(page.locator("body").inner_text(timeout=3000).split())[
+            # Read above-the-fold content without waiting on slow asset requests.
+            page.locator("body").wait_for(state="attached", timeout=12000)
+            page.wait_for_function(
+                "document.body && (document.body.innerText.length > 300 || document.readyState !== 'loading')",
+                timeout=12000,
+            )
+            body = " ".join(page.locator("body").inner_text(timeout=10000).split())[
                 :1600
             ]
             if len(body) < 50 or re.search(
@@ -88,6 +92,18 @@ def related(url, host):
 
 
 def search(host, source):
+    if source == "github":
+        org = host.split(".")[0]
+        r = requests.get("https://api.github.com/orgs/" + org, timeout=8)
+        r.raise_for_status()
+        info = r.json()
+        website = info.get("blog") or ""
+        if not related(
+            website if "://" in website else "https://" + website, host
+        ) or not info.get("is_verified"):
+            raise LookupError()
+        text = f"{info['login']} — {info.get('description') or ''} ({info['public_repos']} public repositories)"
+        return {"url": "https://github.com/" + org, "text": text[:500]}
     if source == "hn":
         url = f"https://hn.algolia.com/api/v1/search?query={host}&restrictSearchableAttributes=url&tags=story"
         items = requests.get(url, timeout=8).json()["hits"]
@@ -111,7 +127,7 @@ def search(host, source):
 
 def collect(host):
     data = {}
-    for key in ("site", "hn", "npm"):
+    for key in ("site", "hn", "npm", "github"):
         try:
             data[key] = homepage(host) if key == "site" else search(host, key)
         except Exception as e:
