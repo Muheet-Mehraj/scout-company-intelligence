@@ -30,6 +30,10 @@ def homepage(host):
         rules.append(f"MAP www.{host} {public_ip('www.' + host)}")
     except socket.gaierror:
         pass
+    allowed = {host, "www." + host}
+    if host == "gitlab.com":
+        rules.append(f"MAP about.gitlab.com {public_ip('about.gitlab.com')}")
+        allowed.add("about.gitlab.com")
     with sync_playwright() as p:
         b = p.chromium.launch(
             executable_path="/usr/bin/chromium",
@@ -51,7 +55,7 @@ def homepage(host):
                 if (
                     route.request.resource_type == "document"
                     and u.scheme == "https"
-                    and u.netloc in (host, "www." + host)
+                    and u.netloc in allowed
                 ):
                     route.continue_()
                 else:
@@ -59,7 +63,7 @@ def homepage(host):
 
             page.route("**/*", guard)
             r = page.goto(
-                "https://" + host, wait_until="domcontentloaded", timeout=14000
+                "https://" + host, wait_until="domcontentloaded", timeout=30000
             )
             if not r or not r.ok:
                 raise ValueError("Blocked")
@@ -70,7 +74,10 @@ def homepage(host):
                 "verify you are human|captcha|just a moment", body, re.IGNORECASE
             ):
                 raise ValueError("Unavailable")
-            return {"url": page.url, "text": body}
+            meta = page.locator('meta[name="description"]').first
+            summary = meta.get_attribute("content") if meta.count() else ""
+            text = " ".join(f"{page.title()} {summary or ''} {body}".split())
+            return {"url": page.url, "text": text[:2000]}
         finally:
             b.close()
 
@@ -93,7 +100,7 @@ def search(host, source):
         url = f"https://registry.npmjs.org/-/v1/search?text={host}&size=20"
         items = requests.get(url, timeout=8).json()["objects"]
         matches = [
-            i["package"]["name"]
+            i["package"]["name"] + " " + (i["package"].get("description") or "")[:110]
             for i in items
             if related(i["package"]["links"].get("homepage"), host)
         ]

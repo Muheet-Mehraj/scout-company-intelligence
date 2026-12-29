@@ -177,3 +177,27 @@ class Diagnostics(unittest.TestCase):
         msg = model_error(HTTPError(response=r))
         self.assertIn("429", msg)
         self.assertNotIn("private", msg)
+
+
+class SchedulerTests(unittest.TestCase):
+    def test_identity(self):
+        from scheduler import REPO, trusted
+
+        claims = dict(
+            repository_id="1516790554",
+            repository_owner_id="128281817",
+            repository=REPO,
+            ref="refs/heads/main",
+            workflow_ref=REPO + "/.github/workflows/run.yml@refs/heads/main",
+            event_name="schedule",
+        )
+        self.assertTrue(trusted(claims))
+        for key in claims:
+            self.assertFalse(trusted({**claims, key: "other"}))
+
+    @patch("app.authorized", return_value=True)
+    def test_limited_access(self, verify):
+        c = app.test_client()
+        headers = {"Authorization": "GitHub signed"}
+        self.assertEqual(c.get("/api/status", headers=headers).status_code, 200)
+        self.assertEqual(c.get("/api/results", headers=headers).status_code, 401)

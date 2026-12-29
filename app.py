@@ -7,6 +7,7 @@ from flask import Flask, abort, render_template, request, send_from_directory
 from requests import HTTPError
 
 from agent import Sheet, connect, records, run
+from scheduler import authorized
 
 app = Flask(__name__)
 lock = threading.Lock()
@@ -42,12 +43,20 @@ def health():
 @app.before_request
 def auth():
     if request.path.startswith("/api/"):
-        token = os.getenv("RUN_TOKEN")
-        if not token or not hmac.compare_digest(
-            request.headers.get("Authorization", "").encode(),
-            ("Bearer " + token).encode(),
+        header = request.headers.get("Authorization", "")
+        for name in ("RUN_TOKEN", "REVIEW_TOKEN"):
+            token = os.getenv(name)
+            if token and hmac.compare_digest(
+                header.encode(), ("Bearer " + token).encode()
+            ):
+                return
+        if (
+            request.path in ("/api/status", "/api/run")
+            and header.startswith("GitHub ")
+            and authorized(header[7:])
         ):
-            abort(401)
+            return
+        abort(401)
 
 
 @app.post("/api/run")
