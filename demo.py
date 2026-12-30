@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import app
-from agent import run, validate
+from scout.agent import run, validate
 
 
 class DemoSheet:
@@ -21,7 +21,7 @@ class DemoSheet:
 
 
 def replay(sheet, db):
-    sample = json.loads(Path("sample.txt").read_text())
+    sample = json.loads(Path(__file__).with_name("examples").joinpath("sample.txt").read_text())
     return run(
         sheet,
         db,

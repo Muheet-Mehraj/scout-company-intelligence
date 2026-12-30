@@ -1,6 +1,6 @@
 # Recording guide for the live submission
 
-The accompanying 3:12 video is a captioned local replay. The PostHog verdict in sample.txt was prepared with Codex from three public source captures. For the application, record a personal introduction and the hosted workflow once credentials are connected.
+The accompanying 3:12 video is a captioned local replay. The PostHog verdict in examples/sample.txt was prepared with Codex from three public source captures. For the application, record a personal introduction and the hosted workflow once credentials are connected.
 
 | Time | Show | Explain |
 | --- | --- | --- |

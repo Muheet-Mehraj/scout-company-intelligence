@@ -7,9 +7,9 @@ from contextlib import closing
 from flask import Flask, abort, render_template, request, send_from_directory
 from requests import HTTPError
 
-import refresh_timer as timer
-from agent import Sheet, connect, records, run
-from scheduler import authorized
+from scout import refresh_timer as timer
+from scout.agent import Sheet, connect, records, run
+from scout.scheduler import authorized
 
 app = Flask(__name__)
 lock = threading.Lock()
@@ -76,7 +76,7 @@ def home():
 
 @app.get("/example")
 def example():
-    return send_from_directory(app.root_path, "sample.txt", mimetype="application/json")
+    return send_from_directory(app.root_path, "examples/sample.txt", mimetype="application/json")
 
 
 @app.get("/health")

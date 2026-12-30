@@ -3,9 +3,9 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from agent import records, run, validate
 from app import app, lock
-from signals import domain, public_ip, related
+from scout.agent import records, run, validate
+from scout.signals import domain, public_ip, related
 
 DATA = {
     "site": {"text": "Developer tools", "url": "https://example.org"},
@@ -71,7 +71,7 @@ class Tests(unittest.TestCase):
 
         run(sheet, self.db, lambda h: DATA, fail)
         with patch(
-            "agent.time.time", return_value=records(self.db)["example.org"]["ts"] + 901
+            "scout.agent.time.time", return_value=records(self.db)["example.org"]["ts"] + 901
         ):
             run(sheet, self.db, lambda h: self.fail(), verdict)
         self.assertEqual(sheet.rows[0][2], "Done")
@@ -117,7 +117,7 @@ class Adapters(unittest.TestCase):
     def test_row_changed(self):
         from unittest.mock import Mock
 
-        from agent import Sheet
+        from scout.agent import Sheet
 
         sheet = Sheet.__new__(Sheet)
         sheet.url = "https://example.org/"
@@ -132,11 +132,11 @@ class Adapters(unittest.TestCase):
         )
 
     @patch.dict(os.environ, MODEL_KEY="example")
-    @patch("agent.requests.post")
+    @patch("scout.agent.requests.post")
     def test_model_adapter(self, post):
         import json
 
-        from agent import judge
+        from scout.agent import judge
 
         post.return_value.json.return_value = {
             "choices": [
@@ -182,7 +182,7 @@ class Diagnostics(unittest.TestCase):
     def test_provider_failure_is_redacted(self):
         from requests import HTTPError, Response
 
-        from agent import model_error
+        from scout.agent import model_error
 
         r = Response()
         r.status_code = 429
@@ -194,7 +194,7 @@ class Diagnostics(unittest.TestCase):
 
 class SchedulerTests(unittest.TestCase):
     def test_identity(self):
-        from scheduler import REPO, trusted
+        from scout.scheduler import REPO, trusted
 
         claims = dict(
             repository_id="1516790554",
@@ -217,9 +217,9 @@ class SchedulerTests(unittest.TestCase):
 
 
 class Sources(unittest.TestCase):
-    @patch("signals.requests.get")
+    @patch("scout.signals.requests.get")
     def test_verified_profile(self, get):
-        from signals import search
+        from scout.signals import search
 
         profile = {
             "login": "acme",
@@ -244,7 +244,7 @@ class Sources(unittest.TestCase):
         )
 
     def test_public_description(self):
-        from signals import HeadText
+        from scout.signals import HeadText
 
         p = HeadText()
         p.feed(
@@ -252,17 +252,17 @@ class Sources(unittest.TestCase):
         )
         self.assertEqual(p.parts, ["Site", "Example"])
 
-    @patch("signals.search", side_effect=LookupError)
-    @patch("signals.metadata")
-    @patch("signals.homepage", side_effect=ValueError("blocked"))
+    @patch("scout.signals.search", side_effect=LookupError)
+    @patch("scout.signals.metadata")
+    @patch("scout.signals.homepage", side_effect=ValueError("blocked"))
     def test_block_is_respected(self, site, metadata, search):
-        from signals import collect
+        from scout.signals import collect
 
         self.assertEqual(collect("blocked.org"), {})
         metadata.assert_not_called()
 
     def test_timeout_reuses_evidence(self):
-        from agent import save
+        from scout.agent import save
 
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
@@ -280,7 +280,7 @@ class Sources(unittest.TestCase):
                 "source_version": 4,
             },
         )
-        with patch("agent.time.time", return_value=1121):
+        with patch("scout.agent.time.time", return_value=1121):
             stats = run(Rows("example.org"), db, lambda h: self.fail(), verdict)
         self.assertEqual(stats["processed"], 1)
         self.assertEqual(stats["retries"], 0)
@@ -288,7 +288,7 @@ class Sources(unittest.TestCase):
 
 class RefreshTimerTests(unittest.TestCase):
     def test_period(self):
-        from refresh_timer import due
+        from scout.refresh_timer import due
 
         self.assertTrue(due({}, 100))
         self.assertFalse(due({"started": 100}, 699))

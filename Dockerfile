@@ -1,7 +1,9 @@
 FROM python:3.12-slim-bookworm
 WORKDIR /app
 COPY requirements.txt .
-COPY refresh_timer.py scheduler.py agent.py app.py signals.py sample.txt ./
+COPY app.py ./
+COPY scout/ scout/
+COPY examples/sample.txt examples/
 COPY templates/ templates/
 RUN --mount=type=secret,id=ca if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates fonts-liberation && rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir -r requirements.txt && useradd -m scout && chown scout /app
