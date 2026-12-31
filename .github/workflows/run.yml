@@ -12,7 +12,7 @@ concurrency: refresh
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       URL: https://scout-lh2.onrender.com
     steps:
@@ -26,16 +26,26 @@ jobs:
             echo "::add-mask::$token"
           }
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then sleep 100; fi
-          curl -fsS --retry 4 --max-time 100 "$URL/health"
+          for attempt in {1..9}; do
+            if health=$(curl -fsS --connect-timeout 10 --max-time 90 "$URL/health") &&
+               jq -e '.ok == true' <<< "$health" >/dev/null; then
+              break
+            fi
+            if (( attempt == 9 || SECONDS >= 240 )); then
+              echo "::error::Scout failed readiness after $attempt attempts"
+              exit 1
+            fi
+            sleep 15
+          done
           identity
           curl -fsS -X POST -H "Authorization: GitHub $token" "$URL/api/run"
           for i in {1..80}; do
             sleep 8
             if (( i % 20 == 0 )); then identity; fi
-            result=$(curl -fsS --retry 2 -H "Authorization: GitHub $token" "$URL/api/status")
+            result=$(curl -fsS --retry 3 --retry-delay 5 --max-time 20 -H "Authorization: GitHub $token" "$URL/api/status")
             echo "$result"
             case $(jq -r .status <<< "$result") in
-              finished) jq -e '.counts.errors == 0 and .counts.retries == 0' <<< "$result"; exit ;;
+              finished) jq -e '.counts.errors == 0 and .counts.retries == 0' <<< "$result"; exit 0 ;;
               running) continue ;;
               *) exit 1 ;;
             esac
