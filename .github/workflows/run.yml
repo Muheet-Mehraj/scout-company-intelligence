@@ -9,14 +9,17 @@ on:
 permissions:
   id-token: write
 concurrency: refresh
+env:
+  URL: https://scout-lh2.onrender.com
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      URL: https://scout-lh2.onrender.com
-    steps:
+    timeout-minutes: 25
+    outputs:
+      unavailable: ${{ steps.refresh.outputs.unavailable }}
+    steps: &refresh_steps
       - name: Wake service, trigger and monitor
+        id: refresh
         shell: bash
         run: |
           set -euo pipefail
@@ -25,20 +28,33 @@ jobs:
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fscout-lh2.onrender.com" | jq -er .value)
             echo "::add-mask::$token"
           }
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then sleep 100; fi
-          for attempt in {1..9}; do
-            if health=$(curl -fsS --connect-timeout 10 --max-time 90 "$URL/health") &&
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_JOB" == run ]]; then sleep 100; fi
+          if [[ "$GITHUB_JOB" == recovery ]]; then sleep 60; fi
+          deadline=$((SECONDS + 300))
+          for attempt in {1..16}; do
+            if health=$(curl -fsS --connect-timeout 10 --max-time 90 -H 'Cache-Control: no-cache' "$URL/health?probe=$GITHUB_RUN_ID-$GITHUB_JOB-$attempt") &&
                jq -e '.ok == true' <<< "$health" >/dev/null; then
               break
             fi
-            if (( attempt == 9 || SECONDS >= 240 )); then
+            if (( attempt == 16 || SECONDS >= deadline )); then
+              if [[ "$GITHUB_JOB" == run ]]; then
+                echo "::warning::Scout unavailable before submission. Retrying on a fresh runner."
+                echo "unavailable=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
               echo "::error::Scout failed readiness after $attempt attempts"
               exit 1
             fi
-            sleep 15
+            sleep 20
           done
           identity
-          curl -fsS -X POST -H "Authorization: GitHub $token" "$URL/api/run"
+          # Never replay a POST. A timer may already own the refresh lock.
+          code=$(curl -sS --max-time 45 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: GitHub $token" "$URL/api/run")
+          case "$code" in
+            202) echo "Refresh accepted" ;;
+            409) echo "Monitoring the active refresh" ;;
+            *) echo "::error::Refresh submission returned HTTP $code"; exit 1 ;;
+          esac
           for i in {1..80}; do
             sleep 8
             if (( i % 20 == 0 )); then identity; fi
@@ -51,3 +67,9 @@ jobs:
             esac
           done
           exit 1
+  recovery:
+    needs: run
+    if: needs.run.outputs.unavailable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps: *refresh_steps
